@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Kalėdų Senelio Radaras</title>
+    
+    <!-- Nemokami Leaflet žemėlapiai -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        body, html { 
+            margin: 0; 
+            padding: 0; 
+            height: 100%; 
+            width: 100%;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+        }
+        
+        #map { height: 100%; width: 100%; }
+
+        /* Viršutinis informacinis skydelis */
+        .info-card {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(135deg, #c41e3a, #8b0000);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 20px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.4);
+            z-index: 1000;
+            text-align: center;
+            border: 2px solid #ffd700;
+            width: 85%;
+            max-width: 360px;
+        }
+
+        .info-card h1 {
+            margin: 0;
+            font-size: 16px;
+            letter-spacing: 0.5px;
+        }
+
+        .info-card p {
+            margin: 5px 0 0 0;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        /* Testavimo mygtukas apačioje */
+        .test-btn {
+            position: absolute;
+            bottom: 25px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.95);
+            color: #333;
+            border: 1px solid #ccc;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+
+        /* Ikonos */
+        .santa-icon { font-size: 34px; text-align: center; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); }
+        .home-icon { font-size: 28px; text-align: center; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); }
+
+        /* Krentantis sniegas */
+        .snow {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            z-index: 999;
+            background-image: 
+                radial-gradient(4px 4px at 20px 30px, #fff, rgba(0,0,0,0)),
+                radial-gradient(6px 6px at 40px 70px, #fff, rgba(0,0,0,0)),
+                radial-gradient(3px 3px at 90px 40px, #fff, rgba(0,0,0,0));
+            background-size: 200px 200px;
+            animation: snowAnim 4s linear infinite;
+        }
+        @keyframes snowAnim {
+            from { background-position: 0 0; }
+            to { background-position: 20px 200px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="snow"></div>
+
+    <div class="info-card">
+        <h1>🎅 KALĖDŲ SENELIO RADARAS</h1>
+        <p id="status-text">Ieškomas signalas...</p>
+    </div>
+
+    <button class="test-btn" id="demoBtn" onclick="toggleDemo()">▶️ Išbandyti demonstraciją</button>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // JŪSŲ TIKSLI VIETA:
+        const MANO_NAMAI = [54.7970920, 25.2646571];
+
+        // Tikroviškas kelionės maršrutas link jūsų namų
+        const marsrutas = [
+            { pos: [85.0, 0.0], name: "Šiaurės ašigalis" },
+            { pos: [66.5436, 25.8472], name: "Rovaniemis (Laplandija)" },
+            { pos: [59.4370, 24.7536], name: "Talinas" },
+            { pos: [56.9496, 24.1052], name: "Ryga" },
+            { pos: [55.9349, 23.3137], name: "Šiauliai" },
+            { pos: [55.7348, 24.3575], name: "Panevėžys" },
+            { pos: [54.8985, 23.9036], name: "Kaunas" },
+            { pos: [54.6872, 25.2797], name: "Vilniaus centras" },
+            { pos: MANO_NAMAI, name: "Tavo namai! 🎁" }
+        ];
+
+        // Žemėlapio paruošimas
+        const map = L.map('map', { zoomControl: false }).setView([56.0, 24.0], 6);
+        
+        // Gražus šviesus/kelionių žemėlapis
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '© OpenStreetMap'
+        }).addTo(map);
+
+        // Žymekliai
+        const santaIcon = L.divIcon({ className: 'santa-icon', html: '🛷🎅', iconSize: [40, 40], iconAnchor: [20, 20] });
+        const homeIcon = L.divIcon({ className: 'home-icon', html: '🏠🎄', iconSize: [30, 30], iconAnchor: [15, 15] });
+
+        const santaMarker = L.marker(marsrutas[0].pos, { icon: santaIcon }).addTo(map);
+        L.marker(MANO_NAMAI, { icon: homeIcon }).addTo(map).bindPopup("<b>Dovanų pristatymo vieta!</b>");
+
+        // Raudona punktyrinė kelio linija
+        const pathCoords = marsrutas.map(p => p.pos);
+        L.polyline(pathCoords, { color: '#c41e3a', dashArray: '6, 10', weight: 4, opacity: 0.7 }).addTo(map);
+
+        let isDemo = false;
+        let demoStep = 0;
+
+        function toggleDemo() {
+            isDemo = !isDemo;
+            const btn = document.getElementById('demoBtn');
+            if (isDemo) {
+                btn.innerText = "⏹️ Grįžti į tikrąjį laiką";
+                btn.style.background = "#ffd700";
+            } else {
+                btn.innerText = "▶️ Išbandyti demonstraciją";
+                btn.style.background = "rgba(255, 255, 255, 0.95)";
+            }
+        }
+
+        function updatePosition() {
+            const now = new Date();
+            const currentYear = now.getFullYear();
+
+            // Nustatyta data: Gruodžio 24 d., 21:00:00
+            const arrivalTime = new Date(currentYear, 11, 24, 21, 0, 0); 
+            // Kelionė prasideda: Gruodžio 24 d., 12:00:00 (pietūs)
+            const startTime = new Date(currentYear, 11, 24, 12, 0, 0);   
+
+            let progress = 0;
+
+            if (isDemo) {
+                // Demonstracinis režimas (apsuka ratą per 30 sekundžių)
+                demoStep = (demoStep + 0.003) % 1;
+                progress = demoStep;
+            } else {
+                const totalDuration = arrivalTime - startTime;
+                const elapsed = now - startTime;
+                progress = elapsed / totalDuration;
+            }
+
+            const statusEl = document.getElementById('status-text');
+
+            // Jeigu Kūčių vakaras jau po 21:00
+            if (!isDemo && now >= arrivalTime) {
+                santaMarker.setLatLng(MANO_NAMAI);
+                map.setView(MANO_NAMAI, 16);
+                statusEl.innerHTML = "🎁 <b>SENELIS ATVYKO! Dovanos jau čia!</b>";
+                return;
+            }
+
+            // Jeigu dar neprasidėjo Kūčių kelionė
+            if (!isDemo && progress < 0) {
+                santaMarker.setLatLng(marsrutas[0].pos);
+                statusEl.innerHTML = "Senelis dar krauna roges Laplandijoje! ❄️";
+                return;
+            }
+
+            // Pozicijos skaičiavimas kelyje
+            const totalSegments = marsrutas.length - 1;
+            const currentSegment = Math.min(Math.floor(progress * totalSegments), totalSegments - 1);
+            const segmentProgress = (progress * totalSegments) - currentSegment;
+
+            const p1 = marsrutas[currentSegment].pos;
+            const p2 = marsrutas[currentSegment + 1].pos;
+
+            const lat = p1[0] + (p2[0] - p1[0]) * segmentProgress;
+            const lng = p1[1] + (p2[1] - p1[1]) * segmentProgress;
+
+            const currentPos = [lat, lng];
+            santaMarker.setLatLng(currentPos);
+
+            // Centruoti žemėlapį ties Seneliu
+            map.panTo(currentPos, { animate: true, duration: 1 });
+
+            // Teksto atnaujinimas
+            if (isDemo) {
+                statusEl.innerHTML = `[DEMO] Skrenda pro: <b>${marsrutas[currentSegment].name}</b>`;
+            } else {
+                const minutesLeft = Math.max(0, Math.round((arrivalTime - now) / 60000));
+                const hours = Math.floor(minutesLeft / 60);
+                const mins = minutesLeft % 60;
+                statusEl.innerHTML = `Pakeliui pas tave! Liko: <b>${hours > 0 ? hours + ' val. ' : ''}${mins} min.</b>`;
+            }
+        }
+
+        // Tikrinama kas sekundę
+        setInterval(updatePosition, 1000);
+        updatePosition();
+    </script>
+</body>
+</html>
